@@ -11,9 +11,9 @@ abstract class StatsEvent extends Equatable {
 }
 
 class LoadStatsRequested extends StatsEvent {
-  final int year;
+  final int? year;
   final StatsFilter filter;
-  LoadStatsRequested({this.year = 2026, this.filter = StatsFilter.year});
+  LoadStatsRequested({this.year, this.filter = StatsFilter.year});
   @override
   List<Object?> get props => [year, filter];
 }
@@ -31,16 +31,18 @@ class StatsLoaded extends StatsState {
   final List<Map<String, dynamic>> monthly;
   final Map<String, dynamic> daily;
   final StatsFilter filter;
+  final int year;
 
   StatsLoaded({
     required this.overall,
     required this.monthly,
     required this.daily,
     required this.filter,
+    required this.year,
   });
 
   @override
-  List<Object?> get props => [overall, monthly, daily, filter];
+  List<Object?> get props => [overall, monthly, daily, filter, year];
 }
 class StatsError extends StatsState {
   final String message;
@@ -59,6 +61,7 @@ class StatsBloc extends Bloc<StatsEvent, StatsState> {
       
       final filterStr = event.filter.name; 
       final now = DateTime.now();
+      final selectedYear = event.year ?? now.year;
       
       final overallResult = await repository.getOverallStats(filter: filterStr);
       final dailyResult = await repository.getDailyStats(filter: filterStr);
@@ -66,10 +69,10 @@ class StatsBloc extends Bloc<StatsEvent, StatsState> {
       // Si el filtro es "año", mostramos meses. Si es "mes", "semana" o "hoy", mostramos días del mes.
       dynamic chartResult;
       if (event.filter == StatsFilter.year) {
-        chartResult = await repository.getMonthlyStats(event.year);
+        chartResult = await repository.getMonthlyStats(selectedYear);
       } else {
         // Obtenemos los días del mes actual para mayor detalle
-        chartResult = await repository.getDailyStatsForMonth(now.year, now.month);
+        chartResult = await repository.getDailyStatsForMonth(selectedYear, now.month);
       }
 
       // Combinamos los resultados
@@ -86,6 +89,7 @@ class StatsBloc extends Bloc<StatsEvent, StatsState> {
                   monthly: chartData, // Aquí 'monthly' actuará como los datos para el gráfico de barras (pueden ser días)
                   daily: daily,
                   filter: event.filter,
+                  year: selectedYear,
                 )),
               );
             },

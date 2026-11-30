@@ -72,9 +72,9 @@ class AboutPage extends StatelessWidget {
             ),
             
             const SizedBox(height: 40),
-            const Text(
-              '© 2026 PrestaYa. Todos los derechos reservados.',
-              style: TextStyle(color: Colors.white24, fontSize: 12),
+            Text(
+              '© ${DateTime.now().year} PrestaYa. Todos los derechos reservados.',
+              style: const TextStyle(color: Colors.white24, fontSize: 12),
             ),
             const SizedBox(height: 50),
           ],

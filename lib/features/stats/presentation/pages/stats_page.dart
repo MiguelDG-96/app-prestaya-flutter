@@ -24,24 +24,48 @@ class StatsPage extends StatelessWidget {
             BlocBuilder<StatsBloc, StatsState>(
               builder: (context, state) {
                 final currentFilter = (state is StatsLoaded) ? state.filter : StatsFilter.year;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: DropdownButton<StatsFilter>(
-                    value: currentFilter,
-                    underline: const SizedBox(),
-                    icon: const Icon(Icons.filter_list, color: AppTheme.primary),
-                    items: const [
-                      DropdownMenuItem(value: StatsFilter.today, child: Text('Hoy')),
-                      DropdownMenuItem(value: StatsFilter.week, child: Text('Semana')),
-                      DropdownMenuItem(value: StatsFilter.month, child: Text('Mes')),
-                      DropdownMenuItem(value: StatsFilter.year, child: Text('Año')),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) {
-                        context.read<StatsBloc>().add(LoadStatsRequested(filter: val));
-                      }
-                    },
-                  ),
+                final currentYear = (state is StatsLoaded) ? state.year : DateTime.now().year;
+                final maxYear = DateTime.now().year + 1;
+                final minYear = 2025;
+                final years = [
+                  for (int y = minYear; y <= maxYear; y++) y,
+                ];
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DropdownButton<int>(
+                      value: years.contains(currentYear) ? currentYear : DateTime.now().year,
+                      underline: const SizedBox(),
+                      icon: const Icon(Icons.calendar_today, size: 16, color: AppTheme.primary),
+                      items: years
+                          .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
+                          .toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          context.read<StatsBloc>().add(LoadStatsRequested(year: val, filter: currentFilter));
+                        }
+                      },
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: DropdownButton<StatsFilter>(
+                        value: currentFilter,
+                        underline: const SizedBox(),
+                        icon: const Icon(Icons.filter_list, color: AppTheme.primary),
+                        items: const [
+                          DropdownMenuItem(value: StatsFilter.today, child: Text('Hoy')),
+                          DropdownMenuItem(value: StatsFilter.week, child: Text('Semana')),
+                          DropdownMenuItem(value: StatsFilter.month, child: Text('Mes')),
+                          DropdownMenuItem(value: StatsFilter.year, child: Text('Año')),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            context.read<StatsBloc>().add(LoadStatsRequested(year: currentYear, filter: val));
+                          }
+                        },
+                      ),
+                    ),
+                  ],
                 );
               },
             ),
@@ -50,7 +74,7 @@ class StatsPage extends StatelessWidget {
               onPressed: () {
                 final state = context.read<StatsBloc>().state;
                 if (state is StatsLoaded) {
-                  _showReportOptions(context, state.filter);
+                  _showReportOptions(context, state.filter, state.year);
                 }
               },
             ),
@@ -66,7 +90,9 @@ class StatsPage extends StatelessWidget {
             }
             if (state is StatsLoaded) {
               return RefreshIndicator(
-                onRefresh: () async => context.read<StatsBloc>().add(LoadStatsRequested()),
+                onRefresh: () async => context.read<StatsBloc>().add(
+                      LoadStatsRequested(year: state.year, filter: state.filter),
+                    ),
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -112,16 +138,16 @@ class StatsPage extends StatelessWidget {
 
   Widget _buildDailySummary(Map<String, dynamic> daily, StatsFilter filter) {
     String label = 'Recaudación ';
-    dynamic amount = daily['today'];
+    final double amount = (daily['today'] as num?)?.toDouble() ?? 0.0;
     
     switch (filter) {
       case StatsFilter.today: label += 'Hoy'; break;
-      case StatsFilter.week: label += 'Semana'; break; // Aquí deberíamos tener data de semana
+      case StatsFilter.week: label += 'Semana'; break;
       case StatsFilter.month: label += 'Mes'; break;
       case StatsFilter.year: label += 'Anual'; break;
     }
 
-    final double growth = (daily['growth'] as num).toDouble();
+    final double growth = (daily['growth'] as num?)?.toDouble() ?? 0.0;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -137,10 +163,10 @@ class StatsPage extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Recaudación Hoy', style: TextStyle(color: Colors.white70, fontSize: 14)),
+              Text(label, style: const TextStyle(color: Colors.white70, fontSize: 14)),
               const SizedBox(height: 5),
               Text(
-                'S/ ${daily['today']}',
+                'S/ ${amount.toStringAsFixed(0)}',
                 style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
               ),
             ],
@@ -228,7 +254,7 @@ class StatsPage extends StatelessWidget {
               const SizedBox(height: 10),
               _buildLegendItem(Colors.orange, 'Por Cobrar'),
               const SizedBox(height: 20),
-              Text('Total: S/ $total', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              Text('Total: S/ ${total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
             ],
           ),
         ],
@@ -317,7 +343,7 @@ class StatsPage extends StatelessWidget {
     return max == 0 ? 100 : max * 1.2;
   }
 
-  void _showReportOptions(BuildContext context, StatsFilter currentFilter) {
+  void _showReportOptions(BuildContext context, StatsFilter currentFilter, int currentYear) {
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
@@ -328,14 +354,14 @@ class StatsPage extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Generar Reportes PDF', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              Text('Generar Reportes PDF ($currentYear)', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
               const SizedBox(height: 20),
               _buildReportItem(
                 context,
                 icon: Icons.money,
                 title: 'Reporte de Préstamos',
                 subtitle: 'Situación actual y cobros mensuales/anuales',
-                onTap: () => _showLoanReportOptions(context, currentFilter),
+                onTap: () => _showLoanReportOptions(context, currentFilter, currentYear),
               ),
               const SizedBox(height: 10),
               _buildReportItem(
@@ -343,7 +369,7 @@ class StatsPage extends StatelessWidget {
                 icon: Icons.home_work,
                 title: 'Reporte de Alquileres',
                 subtitle: 'Situación actual y cobros mensuales',
-                onTap: () => _showRentalReportOptions(context, currentFilter),
+                onTap: () => _showRentalReportOptions(context, currentFilter, currentYear),
               ),
               const SizedBox(height: 20),
             ],
@@ -367,7 +393,7 @@ class StatsPage extends StatelessWidget {
     );
   }
 
-  void _showLoanReportOptions(BuildContext context, StatsFilter currentFilter) {
+  void _showLoanReportOptions(BuildContext context, StatsFilter currentFilter, int currentYear) {
     Navigator.pop(context);
     showModalBottomSheet(
       context: context,
@@ -386,7 +412,7 @@ class StatsPage extends StatelessWidget {
                 subtitle: const Text('Cobros del mes seleccionado'),
                 onTap: () {
                   Navigator.pop(context);
-                  _generatePdf(context, 'monthly', 'loan', month: _getMonthFromFilter(currentFilter));
+                  _generatePdf(context, 'monthly', 'loan', month: _getMonthFromFilter(currentFilter), year: currentYear);
                 },
               ),
               ListTile(
@@ -395,7 +421,7 @@ class StatsPage extends StatelessWidget {
                 subtitle: const Text('Todos los cobros del año'),
                 onTap: () {
                   Navigator.pop(context);
-                  _generatePdf(context, 'annual', 'loan');
+                  _generatePdf(context, 'annual', 'loan', year: currentYear);
                 },
               ),
             ],
@@ -405,7 +431,7 @@ class StatsPage extends StatelessWidget {
     );
   }
 
-  void _showRentalReportOptions(BuildContext context, StatsFilter currentFilter) {
+  void _showRentalReportOptions(BuildContext context, StatsFilter currentFilter, int currentYear) {
     Navigator.pop(context);
     showModalBottomSheet(
       context: context,
@@ -424,7 +450,7 @@ class StatsPage extends StatelessWidget {
                 subtitle: const Text('Cobros del mes seleccionado'),
                 onTap: () {
                   Navigator.pop(context);
-                  _generatePdf(context, 'monthly', 'rental', month: _getMonthFromFilter(currentFilter));
+                  _generatePdf(context, 'monthly', 'rental', month: _getMonthFromFilter(currentFilter), year: currentYear);
                 },
               ),
             ],
@@ -438,7 +464,7 @@ class StatsPage extends StatelessWidget {
     return DateTime.now().month; // Por ahora el mes actual, podra ser dinmico
   }
 
-  Future<void> _generatePdf(BuildContext context, String type, String category, {int? month}) async {
+  Future<void> _generatePdf(BuildContext context, String type, String category, {int? month, int? year}) async {
     try {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Generando PDF...'), duration: Duration(seconds: 2)),
@@ -449,7 +475,7 @@ class StatsPage extends StatelessWidget {
         type: type,
         category: category,
         month: month,
-        year: DateTime.now().year,
+        year: year ?? DateTime.now().year,
       );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
